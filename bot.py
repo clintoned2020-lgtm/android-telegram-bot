@@ -28,6 +28,8 @@ WEATHER_CMD = (
     " /home/Corebase/projects/weather/weather.py"
 )
 
+TRACKER_CMD = "python3 /home/Corebase/projects/tracker/tracker.py"
+
 SCRIPTS = {
     "/news": (
         "/home/Corebase/projects/scraper/venv/bin/python3"
@@ -107,6 +109,19 @@ def run_bot():
           )
           output = result.stdout or result.stderr or "Done!"
           send_message(chat_id, output[:4000])
+        elif text == "/spend" or text.startswith("/spend "):
+           args_str = text[6:].strip()
+           if args_str:
+             safe_args = " ".join(shlex.quote(a) for a in args_str.split())
+             cmd = f"{TRACKER_CMD} add {safe_args}"
+           else:
+             cmd = TRACKER_CMD
+           result = subprocess.run(
+               cmd, shell=True, capture_output=True, text=True
+           )
+           output = result.stdout or result.stderr or "Done!"
+           send_message(chat_id, output[:4000])
+ 
         elif text in SCRIPTS:
           send_message(chat_id, f"Running {text}...")
           result = subprocess.run(
