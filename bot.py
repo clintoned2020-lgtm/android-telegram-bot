@@ -1,0 +1,110 @@
+import json
+import os
+import subprocess
+import time
+import requests
+
+
+# Load secrets from local .env file
+def load_env(filepath):
+  with open(filepath) as f:
+    for line in f:
+      if "=" in line and not line.startswith("#"):
+        key, val = line.strip().split("=", 1)
+        os.environ[key] = val
+
+
+load_env(os.path.join(os.path.dirname(__file__), ".env"))
+
+TOKEN = os.environ["BOT_TOKEN"]
+ALLOWED_USER_ID = int(os.environ["ALLOWED_USER_ID"])
+
+API_HOST = "api." + "telegram.org"
+BASE_URL = f"https://{API_HOST}/bot{TOKEN}"
+TERMUX_BATTERY = "/data/data/com.termux/files/usr/bin/termux-battery-status"
+
+SCRIPTS = {
+    "/weather": (
+        "/home/Corebase/projects/weather/venv/bin/python3"
+        " /home/Corebase/projects/weather/weather.py"
+    ),
+    "/news": (
+        "/home/Corebase/projects/scraper/venv/bin/python3"
+        " /home/Corebase/projects/scraper/news.py"
+    ),
+    "/clean": "python3 /home/Corebase/projects/organizer/organize.py",
+}
+
+
+def send_message(chat_id, text):
+  requests.post(
+      f"{BASE_URL}/sendMessage", json={"chat_id": chat_id, "text": text}
+  )
+
+
+def get_battery_status():
+  result = subprocess.run(
+      ["env", "PREFIX=/data/data/com.termux/files/usr", TERMUX_BATTERY],
+      capture_output=True,
+      text=True,
+  )
+  data = json.loads(result.stdout)
+  temp_f = round((data["temperature"] * 9 / 5) + 32, 1)
+  return (
+      f"Battery: {data['percentage']}%\n"
+      f"Status: {data['status']} ({data['plugged']})\n"
+      f"Health: {data['health']} | Temp: {temp_f}°F"
+  )
+
+
+def run_bot():
+  offset = None
+  print(f"Python Telegram bot listening (Locked to ID: {ALLOWED_USER_ID})...")
+
+  while True:
+    try:
+      params = {"timeout": 30, "offset": offset}
+      res = requests.get(
+          f"{BASE_URL}/getUpdates", params=params, timeout=35
+      ).json()
+
+      for update in res.get("result", []):
+        offset = update["update_id"] + 1
+        msg = update.get("message", {})
+        text = msg.get("text", "").strip()
+        chat_id = msg.get("chat", {}).get("id")
+        user_id = msg.get("from", {}).get("id")
+
+        if not chat_id or not text:
+          continue
+
+        if user_id != ALLOWED_USER_ID:
+          send_message(chat_id, "Unauthorized user.")
+          continue
+
+        if text in ("/start", "/help"):
+          send_message(
+              chat_id,
+              "Android Bot Online!\n\n"
+              "Commands:\n"
+              "/weather - Live forecast\n"
+              "/news - Top 10 tech headlines\n"
+              "/clean - Organize Downloads\n"
+              "/battery - Phone battery status",
+          )
+        elif text == "/battery":
+          send_message(chat_id, get_battery_status())
+        elif text in SCRIPTS:
+          send_message(chat_id, f"Running {text}...")
+          result = subprocess.run(
+              SCRIPTS[text], shell=True, capture_output=True, text=True
+          )
+          output = result.stdout or result.stderr or "Done!"
+          send_message(chat_id, output[:4000])
+    except Exception as e:
+      print("Polling error:", e)
+      time.sleep(3)
+
+
+if __name__ == "__main__":
+  run_bot()
