@@ -1,11 +1,11 @@
 import json
 import os
+import shlex
 import subprocess
 import time
 import requests
 
 
-# Load secrets from local .env file
 def load_env(filepath):
   with open(filepath) as f:
     for line in f:
@@ -23,11 +23,12 @@ API_HOST = "api." + "telegram.org"
 BASE_URL = f"https://{API_HOST}/bot{TOKEN}"
 TERMUX_BATTERY = "/data/data/com.termux/files/usr/bin/termux-battery-status"
 
+WEATHER_CMD = (
+    "/home/Corebase/projects/weather/venv/bin/python3"
+    " /home/Corebase/projects/weather/weather.py"
+)
+
 SCRIPTS = {
-    "/weather": (
-        "/home/Corebase/projects/weather/venv/bin/python3"
-        " /home/Corebase/projects/weather/weather.py"
-    ),
     "/news": (
         "/home/Corebase/projects/scraper/venv/bin/python3"
         " /home/Corebase/projects/scraper/news.py"
@@ -87,13 +88,25 @@ def run_bot():
               chat_id,
               "Android Bot Online!\n\n"
               "Commands:\n"
-              "/weather - Live forecast\n"
+              "/weather [city] - Live forecast (defaults to Frisco)\n"
               "/news - Top 10 tech headlines\n"
               "/clean - Organize Downloads\n"
               "/battery - Phone battery status",
           )
         elif text == "/battery":
           send_message(chat_id, get_battery_status())
+        elif text == "/weather" or text.startswith("/weather "):
+          city = text[8:].strip()
+          cmd = (
+              f"{WEATHER_CMD} {shlex.quote(city)}" if city else WEATHER_CMD
+          )
+          label = f"weather for {city}" if city else "local weather"
+          send_message(chat_id, f"Checking {label}...")
+          result = subprocess.run(
+              cmd, shell=True, capture_output=True, text=True
+          )
+          output = result.stdout or result.stderr or "Done!"
+          send_message(chat_id, output[:4000])
         elif text in SCRIPTS:
           send_message(chat_id, f"Running {text}...")
           result = subprocess.run(
