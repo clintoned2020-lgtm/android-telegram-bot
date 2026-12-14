@@ -27,7 +27,6 @@ WEATHER_CMD = (
     "/home/Corebase/projects/weather/venv/bin/python3"
     " /home/Corebase/projects/weather/weather.py"
 )
-
 TRACKER_CMD = "python3 /home/Corebase/projects/tracker/tracker.py"
 
 SCRIPTS = {
@@ -90,10 +89,13 @@ def run_bot():
               chat_id,
               "Android Bot Online!\n\n"
               "Commands:\n"
-              "/weather [city] - Live forecast (defaults to Frisco)\n"
+              "/weather [city] - Live forecast\n"
               "/news - Top 10 tech headlines\n"
               "/clean - Organize Downloads\n"
-              "/battery - Phone battery status",
+              "/battery - Phone battery status\n"
+              "/spend [amt cat note] - Log or view expenses\n"
+              "/delete <id> - Delete an expense entry\n"
+              "/reset - Clear all expense entries",
           )
         elif text == "/battery":
           send_message(chat_id, get_battery_status())
@@ -110,18 +112,37 @@ def run_bot():
           output = result.stdout or result.stderr or "Done!"
           send_message(chat_id, output[:4000])
         elif text == "/spend" or text.startswith("/spend "):
-           args_str = text[6:].strip()
-           if args_str:
-             safe_args = " ".join(shlex.quote(a) for a in args_str.split())
-             cmd = f"{TRACKER_CMD} add {safe_args}"
-           else:
-             cmd = TRACKER_CMD
-           result = subprocess.run(
-               cmd, shell=True, capture_output=True, text=True
-           )
-           output = result.stdout or result.stderr or "Done!"
-           send_message(chat_id, output[:4000])
- 
+          args_str = text[6:].strip()
+          if args_str:
+            safe_args = " ".join(shlex.quote(a) for a in args_str.split())
+            cmd = f"{TRACKER_CMD} add {safe_args}"
+          else:
+            cmd = TRACKER_CMD
+          result = subprocess.run(
+              cmd, shell=True, capture_output=True, text=True
+          )
+          output = result.stdout or result.stderr or "Done!"
+          send_message(chat_id, output[:4000])
+        elif text.startswith("/delete "):
+          entry_id = text[8:].strip()
+          if not entry_id.isdigit():
+            send_message(chat_id, "Usage: /delete <id> (e.g., /delete 2)")
+          else:
+            result = subprocess.run(
+                f"{TRACKER_CMD} delete {entry_id}",
+                shell=True,
+                capture_output=True,
+                text=True,
+            )
+            send_message(chat_id, result.stdout or result.stderr or "Done!")
+        elif text == "/reset":
+          result = subprocess.run(
+              f"{TRACKER_CMD} reset",
+              shell=True,
+              capture_output=True,
+              text=True,
+          )
+          send_message(chat_id, result.stdout or result.stderr or "Done!")
         elif text in SCRIPTS:
           send_message(chat_id, f"Running {text}...")
           result = subprocess.run(
